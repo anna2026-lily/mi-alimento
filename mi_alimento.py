@@ -43,7 +43,7 @@ NOME_SCHEDA_DATI = "Dati"
 CHIAVI = [
     "kcal", "prot", "carb", "zuccheri", "grassi", "fibre", "acqua", "sodio",
     "potassio", "calcio", "magnesio", "ferro", "vit_c", "vit_a", "vit_b6",
-    "fosforo", "zinco", "manganese", "silicio",
+    "fosforo", "zinco", "manganese", "silicio", "boro",
 ]
 
 # Valori per 100 g, nell'ordine di CHIAVI
@@ -78,7 +78,10 @@ DB_RAW = {
     "Zucchine (estratte/bollite)": [15, 1.2, 3, 2.5, 0.2, 1, 94, 1, 200, 16, 18, 0.4, 11, 20, 0.1, 38, 0.3, 0.2, 1.2],
 }
 DATABASE_INIZIALE = {
-    nome: {k: float(v) for k, v in zip(CHIAVI, valori)}
+    nome: {
+        **{k: 0.0 for k in CHIAVI},
+        **{k: float(v) for k, v in zip(CHIAVI, valori)},
+    }
     for nome, valori in DB_RAW.items()
 }
 
@@ -106,7 +109,7 @@ DEFAULT_OBIETTIVI = {
     "grassi": 38.0, "fibre": 18.0, "acqua": 1500.0, "sodio": 1500.0,
     "potassio": 2500.0, "calcio": 1000.0, "magnesio": 300.0, "ferro": 10.0,
     "vit_c": 75.0, "vit_a": 700.0, "vit_b6": 1.2, "fosforo": 700.0,
-    "zinco": 8.0, "manganese": 1.8, "silicio": 15.0,
+    "zinco": 8.0, "manganese": 1.8, "silicio": 15.0, "boro": 3.0,
 }
 
 CAMPI_PRINCIPALI = [
@@ -117,16 +120,19 @@ CAMPI_PRINCIPALI = [
     ("grassi", "Grassi (g)", 1.0),
     ("fibre", "Fibre (g)", 1.0),
 ]
-CAMPI_TARGET = [
-    ("potassio", "Potassio (mg)", 50.0),
+CAMPI_OSSA = [
     ("calcio", "Calcio (mg)", 50.0),
     ("magnesio", "Magnesio (mg)", 10.0),
-    ("ferro", "Ferro (mg)", 0.5),
     ("fosforo", "Fosforo (mg)", 50.0),
-    ("sodio", "Sodio (mg)", 50.0),
+    ("potassio", "Potassio (mg)", 50.0),
     ("zinco", "Zinco (mg)", 0.5),
-    ("manganese", "Manganese (mg)", 0.1),
+    ("boro", "Boro (mg)", 0.1),
     ("silicio", "Silicio (mg)", 1.0),
+    ("sodio", "Sodio (mg)", 50.0),
+]
+CAMPI_TARGET = [
+    ("ferro", "Ferro (mg)", 0.5),
+    ("manganese", "Manganese (mg)", 0.1),
     ("vit_c", "Vit. C (mg)", 5.0),
     ("vit_a", "Vit. A (mcg)", 50.0),
     ("vit_b6", "Vit. B6 (mg)", 0.1),
@@ -139,15 +145,16 @@ CAMPI_INGREDIENTE = [
     ("grassi", "Grassi (g)", 0.1),
     ("fibre", "Fibre (g)", 0.1),
     ("acqua", "Acqua / Liquidi (ml per 100g)", 1.0),
-    ("sodio", "Sodio (mg)", 0.1),
-    ("potassio", "Potassio (mg)", 0.1),
     ("calcio", "Calcio (mg)", 0.1),
     ("magnesio", "Magnesio (mg)", 0.1),
-    ("ferro", "Ferro (mg)", 0.1),
     ("fosforo", "Fosforo (mg)", 0.1),
+    ("potassio", "Potassio (mg)", 0.1),
     ("zinco", "Zinco (mg)", 0.01),
-    ("manganese", "Manganese (mg)", 0.01),
+    ("boro", "Boro (mg)", 0.01),
     ("silicio", "Silicio (mg)", 0.1),
+    ("sodio", "Sodio (mg)", 0.1),
+    ("ferro", "Ferro (mg)", 0.1),
+    ("manganese", "Manganese (mg)", 0.01),
     ("vit_c", "Vit. C (mg)", 0.1),
     ("vit_a", "Vit. A (mcg)", 0.1),
     ("vit_b6", "Vit. B6 (mg)", 0.01),
@@ -875,9 +882,14 @@ elif pagina == "📊 Oggi":
                 st.write(f"- Proteine: {n.get('prot', 0):.1f} g")
                 st.write(f"- Carboidrati: {n.get('carb', 0):.1f} g")
                 st.write(f"- Grassi: {n.get('grassi', 0):.1f} g")
-                st.write(f"- Potassio: {n.get('potassio', 0):.1f} mg")
                 st.write(f"- Calcio: {n.get('calcio', 0):.1f} mg")
                 st.write(f"- Magnesio: {n.get('magnesio', 0):.1f} mg")
+                st.write(f"- Fosforo: {n.get('fosforo', 0):.1f} mg")
+                st.write(f"- Potassio: {n.get('potassio', 0):.1f} mg")
+                st.write(f"- Zinco: {n.get('zinco', 0):.2f} mg")
+                st.write(f"- Boro: {n.get('boro', 0):.2f} mg")
+                st.write(f"- Silicio: {n.get('silicio', 0):.1f} mg")
+                st.write(f"- Sodio: {n.get('sodio', 0):.1f} mg")
                 st.write(f"- Ferro: {n.get('ferro', 0):.1f} mg")
 
                 st.markdown("---")
@@ -1062,17 +1074,18 @@ elif pagina == "📊 Oggi":
             mostra_confronto("Carboidrati", "g", "carb")
             mostra_confronto("Grassi", "g", "grassi")
             mostra_confronto("Fibre", "g", "fibre")
-        with st.expander("Minerali"):
-            mostra_confronto("Potassio", "mg", "potassio")
+        with st.expander("🦴 Minerali per le ossa", expanded=True):
             mostra_confronto("Calcio", "mg", "calcio")
             mostra_confronto("Magnesio", "mg", "magnesio")
-            mostra_confronto("Ferro", "mg", "ferro")
             mostra_confronto("Fosforo", "mg", "fosforo")
-            mostra_confronto("Sodio", "mg", "sodio")
-        with st.expander("Oligoelementi e vitamine"):
+            mostra_confronto("Potassio", "mg", "potassio")
             mostra_confronto("Zinco", "mg", "zinco")
-            mostra_confronto("Manganese", "mg", "manganese")
+            mostra_confronto("Boro", "mg", "boro")
             mostra_confronto("Silicio", "mg", "silicio")
+            mostra_confronto("Sodio", "mg", "sodio")
+        with st.expander("Altri minerali e vitamine"):
+            mostra_confronto("Ferro", "mg", "ferro")
+            mostra_confronto("Manganese", "mg", "manganese")
             mostra_confronto("Vit. C", "mg", "vit_c")
             mostra_confronto("Vit. A", "mcg", "vit_a")
             mostra_confronto("Vit. B6", "mg", "vit_b6")
@@ -2506,7 +2519,11 @@ elif pagina == "👤 Profilo":
     for chiave, etichetta, passo in CAMPI_PRINCIPALI:
         target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
 
-    with st.expander("Minerali e vitamine"):
+    st.markdown("**🦴 Minerali per le ossa (mg al giorno)**")
+    for chiave, etichetta, passo in CAMPI_OSSA:
+        target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
+
+    with st.expander("Altri minerali e vitamine"):
         for chiave, etichetta, passo in CAMPI_TARGET:
             target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
 
