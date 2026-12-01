@@ -933,6 +933,9 @@ elif pagina == "📊 Oggi":
                             key=f"togli_{base_key}_{ing}",
                         ):
                             rimossi.append(ing)
+                            # applico subito la modifica: così i totali della
+                            # giornata si aggiornano senza altri passaggi
+                            st.session_state[f"applica_{base_key}"] = True
                             st.rerun()
 
                     for ing in list(rimossi):
@@ -1013,12 +1016,16 @@ elif pagina == "📊 Oggi":
                         or abs(nuova_cons - cons_old) > 1e-9
                     )
                     if cambiato and nuovi_nutr:
-                        st.caption(
+                        st.warning(
+                            "⚠️ Modifiche NON ancora salvate: i totali della giornata"
+                            " cambiano solo dopo «💾 Aggiorna piatto».\n\n"
                             f"Nuovo totale del piatto: {nuovi_nutr['kcal']:.0f} kcal,"
                             f" liquidi {nuovi_nutr['acqua']:.0f} ml,"
                             f" proteine {nuovi_nutr['prot']:.1f} g"
                         )
-                    if st.button("💾 Aggiorna piatto", key=f"agg_{base_key}"):
+                    applica_subito = st.session_state.pop(f"applica_{base_key}", False)
+                    premuto_agg = st.button("💾 Aggiorna piatto", key=f"agg_{base_key}")
+                    if premuto_agg or applica_subito:
                         if not qta_finali:
                             st.warning(
                                 "Serve almeno un ingrediente con quantità maggiore"
@@ -1033,6 +1040,9 @@ elif pagina == "📊 Oggi":
                             for nome_k in (f"rimossi_{base_key}", f"aggiunti_{base_key}", f"addn_{base_key}"):
                                 st.session_state.pop(nome_k, None)
                             salva_dati(dati_app)
+                            st.session_state["toast_msg"] = (
+                                f"✅ «{nome_p}» aggiornato: totali della giornata ricalcolati"
+                            )
                             st.rerun()
                 else:
                     st.caption(
