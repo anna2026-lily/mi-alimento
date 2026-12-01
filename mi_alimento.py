@@ -575,7 +575,11 @@ def genera_pdf(nome, anagrafica, obiettivi, registro, vitali, d_da, d_a):
 
 def ricalcola_piatto(info, nuove_qta, nuovo_vol, nuova_cons, db):
     """Nuovi nutrienti della porzione dopo la modifica di ingredienti,
-    volume totale o quantità consumata. None se non calcolabile."""
+    volume totale o quantità consumata. None se non calcolabile.
+    Gli ingredienti presenti nel database vengono ricalcolati con i valori
+    ATTUALI del database: così un valore corretto dopo aver registrato il
+    piatto (es. un silicio sbagliato) non lascia residui quando si toglie
+    l'ingrediente."""
     vol_old = float(info.get("volume_finale") or 0)
     cons_old = float(info.get("quantita_consumata") or 0)
     if vol_old <= 0 or cons_old <= 0 or nuovo_vol <= 0 or nuova_cons <= 0:
@@ -583,14 +587,30 @@ def ricalcola_piatto(info, nuove_qta, nuovo_vol, nuova_cons, db):
     vecchie = info.get("ingredienti", {})
     n_old = info.get("nutrienti", {})
     # Totale dell'intera preparazione, ricavato dai valori già salvati
-    tot = {k: float(n_old.get(k, 0.0)) * vol_old / cons_old for k in CHIAVI}
-    # Applico solo la differenza degli ingredienti modificati
-    for ing, q_nuova in nuove_qta.items():
-        delta = float(q_nuova) - float(vecchie.get(ing, 0.0))
-        if delta and ing in db:
+    tot_old = {k: float(n_old.get(k, 0.0)) * vol_old / cons_old for k in CHIAVI}
+
+    nuovo_tot = {k: 0.0 for k in CHIAVI}
+    noti_vecchi = {k: 0.0 for k in CHIAVI}
+    for ing, q_vecchia in vecchie.items():
+        if ing in db:
             for k in CHIAVI:
-                tot[k] += float(db[ing].get(k, 0.0)) * delta / 100.0
-    return {k: max(v, 0.0) * nuova_cons / nuovo_vol for k, v in tot.items()}
+                noti_vecchi[k] += float(db[ing].get(k, 0.0)) * float(q_vecchia) / 100.0
+    for ing, q_nuova in nuove_qta.items():
+        if ing in db:
+            for k in CHIAVI:
+                nuovo_tot[k] += float(db[ing].get(k, 0.0)) * float(q_nuova) / 100.0
+
+    # Ingredienti non più nel database: non posso ricalcolarli, tengo la loro
+    # quota ricavata dai valori salvati (in proporzione alla quantità)
+    mancanti_vecchi = sum(float(q) for ing, q in vecchie.items() if ing not in db)
+    mancanti_nuovi = sum(float(q) for ing, q in nuove_qta.items() if ing not in db)
+    if mancanti_vecchi > 0 and mancanti_nuovi > 0:
+        scala = mancanti_nuovi / mancanti_vecchi
+        for k in CHIAVI:
+            residuo = max(tot_old[k] - noti_vecchi[k], 0.0)
+            nuovo_tot[k] += residuo * scala
+
+    return {k: max(v, 0.0) * nuova_cons / nuovo_vol for k, v in nuovo_tot.items()}
 
 
 def ora_italiana():
@@ -908,7 +928,8 @@ elif pagina == "📊 Oggi":
                     aggiunti = st.session_state.setdefault(f"aggiunti_{base_key}", [])
                     st.caption(
                         "Cambia le quantità, togli o aggiungi ingredienti: le"
-                        " modifiche valgono solo dopo aver toccato «Aggiorna piatto»."
+                        " modifiche valgono solo dopo aver toccato «Aggiorna piatto»,"
+                        " che ricalcola il piatto con i valori attuali del database."
                     )
 
                     nuove_qta = {}
@@ -2346,8 +2367,10 @@ elif pagina == "🥕 Alimenti":
     if scelto and scelto in dati_app["database"]:
         att = dati_app["database"][scelto]
         st.caption(
-            "Le modifiche valgono per i pasti futuri: i piatti già registrati"
-            " mantengono i valori nutrizionali di quando sono stati inseriti."
+            "Le modifiche valgono per i pasti futuri. I piatti già registrati"
+            " mantengono i valori di quando sono stati inseriti finché non li"
+            " aggiorni con «Aggiorna piatto» nella pagina Oggi: allora vengono"
+            " ricalcolati con i valori attuali."
         )
         with st.form(f"form_mod_ing_{scelto}"):
             nuovo_nome = st.text_input(
