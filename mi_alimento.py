@@ -2622,4 +2622,107 @@ elif pagina == "👤 Profilo":
             st.session_state[f"t_{chiave}"] = valore
 
     st.markdown("**Dati anagrafici**")
-    sesso_val = st.selectbox("Sesso", ["Donna", "
+    sesso_val = st.selectbox("Sesso", ["Donna", "Uomo"], key="anag_sesso", on_change=aggiorna_valori)
+    eta_val = st.number_input("Età (anni)", step=1, key="anag_eta", on_change=aggiorna_valori)
+    altezza_val = st.number_input("Altezza (cm)", step=1.0, key="anag_alt", on_change=aggiorna_valori)
+    peso_val = st.number_input("Peso (kg)", step=0.5, key="anag_peso", on_change=aggiorna_valori)
+    mobilita_val = st.selectbox("Stile di vita / Mobilità", MOBILITA_OPZIONI, key="anag_mob", on_change=aggiorna_valori)
+    st.checkbox("🔄 Ricalcolo automatico dei target", key="anag_ricalc", on_change=aggiorna_valori)
+
+    st.markdown("---")
+    st.markdown("**Target giornalieri**")
+    target_nuovi = {}
+    for chiave, etichetta, passo in CAMPI_PRINCIPALI:
+        target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
+
+    st.markdown("**🦴 Minerali per le ossa (mg al giorno)**")
+    for chiave, etichetta, passo in CAMPI_OSSA:
+        target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
+
+    st.markdown("**🌞 Vitamine**")
+    for chiave, etichetta, passo in CAMPI_VITAMINE:
+        target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
+
+    with st.expander("Altri minerali e vitamine"):
+        for chiave, etichetta, passo in CAMPI_TARGET:
+            target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
+
+    if st.button("💾 Salva profilo"):
+        dati_utente["anagrafica"] = {
+            "sesso": sesso_val,
+            "eta": int(eta_val),
+            "altezza": float(altezza_val),
+            "peso": float(peso_val),
+            "mobilita": mobilita_val,
+        }
+        dati_utente["obiettivi"] = {
+            **obiettivi_utente,
+            **{k: float(v) for k, v in target_nuovi.items()},
+        }
+        salva_dati(dati_app)
+        st.success("Profilo salvato!")
+
+    st.markdown("---")
+    st.markdown("**Nuovo profilo**")
+    nuovo_nome_utente = st.text_input("Nome del nuovo profilo", key="txt_nuovo_profilo")
+    if st.button("➕ Crea profilo"):
+        nome = nuovo_nome_utente.strip()
+        if nome and nome not in dati_app["utenti"]:
+            dati_app["utenti"][nome] = nuovo_utente()
+            salva_dati(dati_app)
+            st.success(f"Profilo '{nome}' creato! Selezionalo in alto.")
+        else:
+            st.warning("Inserisci un nome non ancora usato.")
+
+    st.markdown("---")
+    st.markdown("**✏️ Rinomina profilo**")
+    nome_rin = st.text_input(
+        "Nuovo nome", value=utente_selezionato, key=f"rin_{utente_selezionato}"
+    )
+    if st.button("✏️ Rinomina"):
+        nome = nome_rin.strip()
+        if not nome:
+            st.warning("Il nome non può essere vuoto.")
+        elif nome == utente_selezionato:
+            st.info("Il nome è già questo.")
+        elif nome in dati_app["utenti"]:
+            st.warning("Esiste già un profilo con questo nome.")
+        else:
+            dati_app["utenti"] = {
+                (nome if k == utente_selezionato else k): v
+                for k, v in dati_app["utenti"].items()
+            }
+            salva_dati(dati_app)
+            st.session_state["profilo_da_selezionare"] = nome
+            st.rerun()
+
+    st.markdown("---")
+    st.markdown("**🗑️ Elimina profilo**")
+    if len(dati_app["utenti"]) <= 1:
+        st.info("Non puoi eliminare l'unico profilo presente.")
+    else:
+        st.warning(
+            f"Eliminando '{utente_selezionato}' si cancellano per sempre tutti i"
+            " suoi pasti, parametri vitali e target. Se serve, scarica prima il"
+            " PDF dalla pagina 📄 Esporta."
+        )
+        conf_nome = st.text_input(
+            f"Per confermare scrivi il nome del profilo: {utente_selezionato}",
+            key=f"conf_del_{utente_selezionato}",
+        )
+        if st.button(
+            "🗑️ Elimina definitivamente",
+            disabled=conf_nome.strip().lower() != utente_selezionato.lower(),
+        ):
+            rimasti = [u for u in dati_app["utenti"] if u != utente_selezionato]
+            del dati_app["utenti"][utente_selezionato]
+            salva_dati(dati_app)
+            st.session_state["profilo_da_selezionare"] = rimasti[0]
+            st.rerun()
+
+    st.markdown("---")
+    auto = st.toggle(
+        "🔄 Aggiornamento automatico ogni 30 s (solo nelle pagine Oggi e Medie)",
+        value=st.session_state.get("auto_ref", False),
+    )
+    st.session_state["auto_ref"] = auto
