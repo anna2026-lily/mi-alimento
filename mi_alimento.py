@@ -307,6 +307,36 @@ def totali_integratori(dati_utente, giorno_str):
     return totali, elenco_i
 
 
+PAROLE_INTEGRATORE = (
+    "vit", "integr", "magnes", "calci", "zinco", "boro", "silic", "potass",
+    "fosfor", "omega", "ferro", "b12", "collag",
+)
+
+
+def testo_valori_integratore(nutr, volte=1):
+    """Es. 'Vit. D 8000 UI, Vit. K 100 mcg' per i valori di un integratore."""
+    parti = []
+    for chiave, etichetta, _passo in CAMPI_INTEGRATORE:
+        valore = float(nutr.get(chiave, 0.0)) * volte
+        if valore:
+            nome_n, _sep, unita_n = etichetta.partition(" (")
+            parti.append(f"{nome_n} {valore:g} {unita_n.rstrip(')')}".strip())
+    return ", ".join(parti)
+
+
+def didascalia_integratore(f):
+    """Riga sotto un farmaco: dice se i suoi valori contano nei totali di Oggi."""
+    nutr = f.get("nutrienti")
+    if nutr:
+        return "🧪 Conta nei totali di Oggi: " + testo_valori_integratore(nutr)
+    if any(p in f.get("nome", "").lower() for p in PAROLE_INTEGRATORE):
+        return (
+            "⚠️ Nessun valore nutrizionale salvato: non conta nei totali di"
+            " Oggi. Aggiungilo da «Modifica»."
+        )
+    return None
+
+
 def somministrazioni(val):
     """Somministrazioni di un farmaco in un giorno: [{'ora': 'HH:MM' o '', 'motivo': testo}].
     Legge anche i vecchi valori salvati come semplice orario."""
@@ -1126,6 +1156,7 @@ elif pagina == "📊 Oggi":
                     f"- {f_i['nome']}"
                     + (f" — {f_i['dose']}" if f_i.get("dose") else "")
                     + (f" × {volte_i}" if volte_i > 1 else "")
+                    + f": {testo_valori_integratore(f_i['nutrienti'], volte_i)}"
                 )
 
         st.markdown("### 🎯 Confronto con gli obiettivi")
@@ -1221,6 +1252,9 @@ elif pagina == "💊 Farmaci":
                     chiave_p = f"{utente_selezionato}_{data_f_str}_{f['id']}"
                     somm = somministrazioni(assunti_g.get(f["id"]))
                     st.markdown(f"💊 **{nome_dose_p}**")
+                    testo_p = didascalia_integratore(f)
+                    if testo_p:
+                        st.caption(testo_p)
                     if not somm:
                         st.caption("Nessuna somministrazione in questo giorno.")
                     for k_s, voce_s in enumerate(somm):
@@ -1319,6 +1353,9 @@ elif pagina == "💊 Farmaci":
                         giorno[f["id"]] = ora_italiana().strftime("%H:%M")
                         salva_dati(dati_app)
                     st.rerun()
+                testo_f = didascalia_integratore(f)
+                if testo_f:
+                    st.caption(testo_f)
 
     st.markdown("---")
     with st.expander("➕ Aggiungi un farmaco"):
@@ -1330,19 +1367,19 @@ elif pagina == "💊 Farmaci":
             nome_f = st.text_input("Nome del farmaco")
             dose_f = st.text_input("Dose (facoltativa, es. 1 compressa)")
             momento_f = st.selectbox("Quando va assunto", MOMENTI_FARMACI)
-            with st.expander("🧪 Integratore: valori nutrizionali per una dose (facoltativo)"):
-                st.caption(
-                    "Se li compili, quando segni il prodotto come assunto i valori"
-                    " vengono contati nei totali di «Oggi». Metti i valori di UNA"
-                    " dose (es. per 4 spruzzi di vitamina D scrivi il totale dei 4)."
+            st.markdown("**🧪 Se è un integratore: valori nutrizionali per una dose**")
+            st.caption(
+                "Facoltativo. Se li compili, quando segni il prodotto come assunto"
+                " i valori vengono contati nei totali di «Oggi». Metti i valori di"
+                " UNA dose (es. per 4 spruzzi di vitamina D scrivi 8000)."
+            )
+            valori_nutr_f = {}
+            for chiave_n, etichetta_n, passo_n in CAMPI_INTEGRATORE:
+                val_n = st.number_input(
+                    etichetta_n, value=None, min_value=0.0, step=passo_n,
+                    placeholder="0", key=f"fn_{chiave_n}",
                 )
-                valori_nutr_f = {}
-                for chiave_n, etichetta_n, passo_n in CAMPI_INTEGRATORE:
-                    val_n = st.number_input(
-                        etichetta_n, value=None, min_value=0.0, step=passo_n,
-                        placeholder="0", key=f"fn_{chiave_n}",
-                    )
-                    valori_nutr_f[chiave_n] = float(val_n) if val_n else 0.0
+                valori_nutr_f[chiave_n] = float(val_n) if val_n else 0.0
             invia_f = st.form_submit_button("💾 Salva farmaco")
         if invia_f:
             nome = nome_f.strip()
@@ -1394,15 +1431,15 @@ elif pagina == "💊 Farmaci":
                 dose_m = st.text_input("Dose", value=f.get("dose", ""), key=f"fm_dose_{f['id']}")
                 idx_m = MOMENTI_FARMACI.index(f["momento"]) if f.get("momento") in MOMENTI_FARMACI else 0
                 momento_m = st.selectbox("Quando va assunto", MOMENTI_FARMACI, index=idx_m, key=f"fm_mom_{f['id']}")
-                with st.expander("🧪 Integratore: valori nutrizionali per una dose"):
-                    valori_nutr_m = {}
-                    for chiave_n, etichetta_n, passo_n in CAMPI_INTEGRATORE:
-                        val_n = st.number_input(
-                            etichetta_n, min_value=0.0, step=passo_n, format="%g",
-                            value=float(f.get("nutrienti", {}).get(chiave_n, 0.0)),
-                            key=f"fm_n_{f['id']}_{chiave_n}",
-                        )
-                        valori_nutr_m[chiave_n] = float(val_n)
+                st.markdown("**🧪 Se è un integratore: valori nutrizionali per una dose**")
+                valori_nutr_m = {}
+                for chiave_n, etichetta_n, passo_n in CAMPI_INTEGRATORE:
+                    val_n = st.number_input(
+                        etichetta_n, min_value=0.0, step=passo_n, format="%g",
+                        value=float(f.get("nutrienti", {}).get(chiave_n, 0.0)),
+                        key=f"fm_n_{f['id']}_{chiave_n}",
+                    )
+                    valori_nutr_m[chiave_n] = float(val_n)
                 salva_m = st.form_submit_button("💾 Salva modifiche")
             if salva_m:
                 nome = nome_m.strip()
