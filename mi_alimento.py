@@ -44,6 +44,7 @@ CHIAVI = [
     "kcal", "prot", "carb", "zuccheri", "grassi", "fibre", "acqua", "sodio",
     "potassio", "calcio", "magnesio", "ferro", "vit_c", "vit_a", "vit_b6",
     "fosforo", "zinco", "manganese", "silicio", "boro",
+    "vit_d", "vit_b12", "vit_k",
 ]
 
 # Valori per 100 g, nell'ordine di CHIAVI
@@ -110,6 +111,7 @@ DEFAULT_OBIETTIVI = {
     "potassio": 2500.0, "calcio": 1000.0, "magnesio": 300.0, "ferro": 10.0,
     "vit_c": 75.0, "vit_a": 700.0, "vit_b6": 1.2, "fosforo": 700.0,
     "zinco": 8.0, "manganese": 1.8, "silicio": 15.0, "boro": 3.0,
+    "vit_d": 15.0, "vit_b12": 2.4, "vit_k": 90.0,
 }
 
 CAMPI_PRINCIPALI = [
@@ -130,13 +132,20 @@ CAMPI_OSSA = [
     ("silicio", "Silicio (mg)", 1.0),
     ("sodio", "Sodio (mg)", 50.0),
 ]
+CAMPI_VITAMINE = [
+    ("vit_d", "Vit. D (mcg) — 1 mcg = 40 UI", 1.0),
+    ("vit_k", "Vit. K (mcg)", 5.0),
+    ("vit_b12", "Vit. B12 (mcg)", 0.1),
+    ("vit_c", "Vit. C (mg)", 5.0),
+]
 CAMPI_TARGET = [
     ("ferro", "Ferro (mg)", 0.5),
     ("manganese", "Manganese (mg)", 0.1),
-    ("vit_c", "Vit. C (mg)", 5.0),
     ("vit_a", "Vit. A (mcg)", 50.0),
     ("vit_b6", "Vit. B6 (mg)", 0.1),
 ]
+# valori per UNA dose di integratore (si compilano in Farmaci)
+CAMPI_INTEGRATORE = CAMPI_VITAMINE + CAMPI_OSSA + CAMPI_TARGET
 CAMPI_INGREDIENTE = [
     ("kcal", "Calorie (kcal)", 0.1),
     ("prot", "Proteine (g)", 0.1),
@@ -153,9 +162,12 @@ CAMPI_INGREDIENTE = [
     ("boro", "Boro (mg)", 0.01),
     ("silicio", "Silicio (mg)", 0.1),
     ("sodio", "Sodio (mg)", 0.1),
+    ("vit_d", "Vit. D (mcg) — 1 mcg = 40 UI", 0.1),
+    ("vit_k", "Vit. K (mcg)", 0.1),
+    ("vit_b12", "Vit. B12 (mcg)", 0.01),
+    ("vit_c", "Vit. C (mg)", 0.1),
     ("ferro", "Ferro (mg)", 0.1),
     ("manganese", "Manganese (mg)", 0.01),
-    ("vit_c", "Vit. C (mg)", 0.1),
     ("vit_a", "Vit. A (mcg)", 0.1),
     ("vit_b6", "Vit. B6 (mg)", 0.01),
 ]
@@ -274,6 +286,25 @@ def calcola_totali_giorno(piatti_giorno):
         for chiave in CHIAVI:
             totali[chiave] += float(nutrienti.get(chiave, 0.0))
     return totali
+
+
+def totali_integratori(dati_utente, giorno_str):
+    """Nutrienti degli integratori segnati come assunti in un giorno.
+    Un integratore ha valori nutrizionali per dose (campo "nutrienti" del
+    farmaco): conta una volta se spuntato, una per ogni somministrazione se
+    "Al bisogno". Ritorna (totali, [(farmaco, volte)])."""
+    totali = {k: 0.0 for k in CHIAVI}
+    elenco_i = []
+    assunti = dati_utente.get("farmaci_assunti", {}).get(giorno_str, {})
+    for f in dati_utente.get("farmaci", []):
+        nutr = f.get("nutrienti")
+        if not nutr or f["id"] not in assunti:
+            continue
+        volte = max(len(somministrazioni(assunti[f["id"]])), 1)
+        for k in CHIAVI:
+            totali[k] += float(nutr.get(k, 0.0)) * volte
+        elenco_i.append((f, volte))
+    return totali, elenco_i
 
 
 def somministrazioni(val):
@@ -829,11 +860,14 @@ elif pagina == "📊 Oggi":
     )
     data_str = str(data_scelta)
     piatti_oggi = registro_utente.get(data_str, {})
+    tot_integr, elenco_integr = totali_integratori(dati_utente, data_str)
 
-    if not piatti_oggi:
-        st.info("Nessun piatto registrato per questa data.")
+    if not piatti_oggi and not elenco_integr:
+        st.info("Nessun piatto né integratore registrato per questa data.")
     else:
         tot_oggi = calcola_totali_giorno(piatti_oggi)
+        for k_i in CHIAVI:
+            tot_oggi[k_i] += tot_integr[k_i]
 
         target_liquidi = obiettivi_utente.get("acqua", 1500.0)
         liquidi_assunti = tot_oggi.get("acqua", 0.0)
@@ -910,6 +944,10 @@ elif pagina == "📊 Oggi":
                 st.write(f"- Boro: {n.get('boro', 0):.2f} mg")
                 st.write(f"- Silicio: {n.get('silicio', 0):.1f} mg")
                 st.write(f"- Sodio: {n.get('sodio', 0):.1f} mg")
+                st.write(f"- Vit. D: {n.get('vit_d', 0):.2f} mcg")
+                st.write(f"- Vit. K: {n.get('vit_k', 0):.1f} mcg")
+                st.write(f"- Vit. B12: {n.get('vit_b12', 0):.2f} mcg")
+                st.write(f"- Vit. C: {n.get('vit_c', 0):.1f} mg")
                 st.write(f"- Ferro: {n.get('ferro', 0):.1f} mg")
 
                 st.markdown("---")
@@ -1081,6 +1119,15 @@ elif pagina == "📊 Oggi":
             if info.get("nota"):
                 st.caption(f"📝 {info['nota']}")
 
+        if elenco_integr:
+            st.markdown("### 💊 Integratori assunti (contati nei totali)")
+            for f_i, volte_i in elenco_integr:
+                st.write(
+                    f"- {f_i['nome']}"
+                    + (f" — {f_i['dose']}" if f_i.get("dose") else "")
+                    + (f" × {volte_i}" if volte_i > 1 else "")
+                )
+
         st.markdown("### 🎯 Confronto con gli obiettivi")
 
         def mostra_confronto(nome_nutriente, unita, chiave):
@@ -1114,10 +1161,14 @@ elif pagina == "📊 Oggi":
             mostra_confronto("Boro", "mg", "boro")
             mostra_confronto("Silicio", "mg", "silicio")
             mostra_confronto("Sodio", "mg", "sodio")
+        with st.expander("🌞 Vitamine", expanded=True):
+            mostra_confronto("Vit. D", "mcg", "vit_d")
+            mostra_confronto("Vit. K", "mcg", "vit_k")
+            mostra_confronto("Vit. B12", "mcg", "vit_b12")
+            mostra_confronto("Vit. C", "mg", "vit_c")
         with st.expander("Altri minerali e vitamine"):
             mostra_confronto("Ferro", "mg", "ferro")
             mostra_confronto("Manganese", "mg", "manganese")
-            mostra_confronto("Vit. C", "mg", "vit_c")
             mostra_confronto("Vit. A", "mcg", "vit_a")
             mostra_confronto("Vit. B6", "mg", "vit_b6")
 
@@ -1279,6 +1330,19 @@ elif pagina == "💊 Farmaci":
             nome_f = st.text_input("Nome del farmaco")
             dose_f = st.text_input("Dose (facoltativa, es. 1 compressa)")
             momento_f = st.selectbox("Quando va assunto", MOMENTI_FARMACI)
+            with st.expander("🧪 Integratore: valori nutrizionali per una dose (facoltativo)"):
+                st.caption(
+                    "Se li compili, quando segni il prodotto come assunto i valori"
+                    " vengono contati nei totali di «Oggi». Metti i valori di UNA"
+                    " dose (es. per 4 spruzzi di vitamina D scrivi il totale dei 4)."
+                )
+                valori_nutr_f = {}
+                for chiave_n, etichetta_n, passo_n in CAMPI_INTEGRATORE:
+                    val_n = st.number_input(
+                        etichetta_n, value=None, min_value=0.0, step=passo_n,
+                        placeholder="0", key=f"fn_{chiave_n}",
+                    )
+                    valori_nutr_f[chiave_n] = float(val_n) if val_n else 0.0
             invia_f = st.form_submit_button("💾 Salva farmaco")
         if invia_f:
             nome = nome_f.strip()
@@ -1291,13 +1355,17 @@ elif pagina == "💊 Farmaci":
             ):
                 st.warning("Questo farmaco è già presente per quel momento.")
             else:
-                elenco.append({
+                nuovo_f = {
                     "id": uuid.uuid4().hex[:10],
                     "nome": nome,
                     "dose": dose_f.strip(),
                     "momento": momento_f,
                     "inizio": str(ora_italiana().date()),
-                })
+                }
+                nutr_nuovo = {k: v for k, v in valori_nutr_f.items() if v}
+                if nutr_nuovo:
+                    nuovo_f["nutrienti"] = nutr_nuovo
+                elenco.append(nuovo_f)
                 salva_dati(dati_app)
                 st.session_state["msg_farm"] = f"Farmaco '{nome}' aggiunto ({momento_f})."
                 st.rerun()
@@ -1326,6 +1394,15 @@ elif pagina == "💊 Farmaci":
                 dose_m = st.text_input("Dose", value=f.get("dose", ""), key=f"fm_dose_{f['id']}")
                 idx_m = MOMENTI_FARMACI.index(f["momento"]) if f.get("momento") in MOMENTI_FARMACI else 0
                 momento_m = st.selectbox("Quando va assunto", MOMENTI_FARMACI, index=idx_m, key=f"fm_mom_{f['id']}")
+                with st.expander("🧪 Integratore: valori nutrizionali per una dose"):
+                    valori_nutr_m = {}
+                    for chiave_n, etichetta_n, passo_n in CAMPI_INTEGRATORE:
+                        val_n = st.number_input(
+                            etichetta_n, min_value=0.0, step=passo_n, format="%g",
+                            value=float(f.get("nutrienti", {}).get(chiave_n, 0.0)),
+                            key=f"fm_n_{f['id']}_{chiave_n}",
+                        )
+                        valori_nutr_m[chiave_n] = float(val_n)
                 salva_m = st.form_submit_button("💾 Salva modifiche")
             if salva_m:
                 nome = nome_m.strip()
@@ -1341,6 +1418,11 @@ elif pagina == "💊 Farmaci":
                     st.warning("Esiste già questo farmaco per quel momento.")
                 else:
                     f["nome"], f["dose"], f["momento"] = nome, dose_m.strip(), momento_m
+                    nutr_mod = {k: v for k, v in valori_nutr_m.items() if v}
+                    if nutr_mod:
+                        f["nutrienti"] = nutr_mod
+                    else:
+                        f.pop("nutrienti", None)
                     salva_dati(dati_app)
                     st.session_state["msg_farm"] = f"Farmaco '{nome}' aggiornato."
                     st.session_state["farm_sel_n"] = n_f + 1
@@ -2325,10 +2407,11 @@ elif pagina == "📈 Medie":
         oggi = ora_italiana().date()
         for i in range(giorni_indietro):
             d_str = str(oggi - timedelta(days=i))
-            if registro_utente.get(d_str):
-                res_g = calcola_totali_giorno(registro_utente[d_str])
+            integr_g, elenco_g = totali_integratori(dati_utente, d_str)
+            if registro_utente.get(d_str) or elenco_g:
+                res_g = calcola_totali_giorno(registro_utente.get(d_str, {}))
                 for k in CHIAVI:
-                    somma_tot[k] += res_g[k]
+                    somma_tot[k] += res_g[k] + integr_g[k]
                 giorni_validi += 1
         if giorni_validi > 0:
             return {k: v / giorni_validi for k, v in somma_tot.items()}, giorni_validi
@@ -2539,103 +2622,4 @@ elif pagina == "👤 Profilo":
             st.session_state[f"t_{chiave}"] = valore
 
     st.markdown("**Dati anagrafici**")
-    sesso_val = st.selectbox("Sesso", ["Donna", "Uomo"], key="anag_sesso", on_change=aggiorna_valori)
-    eta_val = st.number_input("Età (anni)", step=1, key="anag_eta", on_change=aggiorna_valori)
-    altezza_val = st.number_input("Altezza (cm)", step=1.0, key="anag_alt", on_change=aggiorna_valori)
-    peso_val = st.number_input("Peso (kg)", step=0.5, key="anag_peso", on_change=aggiorna_valori)
-    mobilita_val = st.selectbox("Stile di vita / Mobilità", MOBILITA_OPZIONI, key="anag_mob", on_change=aggiorna_valori)
-    st.checkbox("🔄 Ricalcolo automatico dei target", key="anag_ricalc", on_change=aggiorna_valori)
-
-    st.markdown("---")
-    st.markdown("**Target giornalieri**")
-    target_nuovi = {}
-    for chiave, etichetta, passo in CAMPI_PRINCIPALI:
-        target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
-
-    st.markdown("**🦴 Minerali per le ossa (mg al giorno)**")
-    for chiave, etichetta, passo in CAMPI_OSSA:
-        target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
-
-    with st.expander("Altri minerali e vitamine"):
-        for chiave, etichetta, passo in CAMPI_TARGET:
-            target_nuovi[chiave] = st.number_input(etichetta, step=passo, key=f"t_{chiave}")
-
-    if st.button("💾 Salva profilo"):
-        dati_utente["anagrafica"] = {
-            "sesso": sesso_val,
-            "eta": int(eta_val),
-            "altezza": float(altezza_val),
-            "peso": float(peso_val),
-            "mobilita": mobilita_val,
-        }
-        dati_utente["obiettivi"] = {
-            **obiettivi_utente,
-            **{k: float(v) for k, v in target_nuovi.items()},
-        }
-        salva_dati(dati_app)
-        st.success("Profilo salvato!")
-
-    st.markdown("---")
-    st.markdown("**Nuovo profilo**")
-    nuovo_nome_utente = st.text_input("Nome del nuovo profilo", key="txt_nuovo_profilo")
-    if st.button("➕ Crea profilo"):
-        nome = nuovo_nome_utente.strip()
-        if nome and nome not in dati_app["utenti"]:
-            dati_app["utenti"][nome] = nuovo_utente()
-            salva_dati(dati_app)
-            st.success(f"Profilo '{nome}' creato! Selezionalo in alto.")
-        else:
-            st.warning("Inserisci un nome non ancora usato.")
-
-    st.markdown("---")
-    st.markdown("**✏️ Rinomina profilo**")
-    nome_rin = st.text_input(
-        "Nuovo nome", value=utente_selezionato, key=f"rin_{utente_selezionato}"
-    )
-    if st.button("✏️ Rinomina"):
-        nome = nome_rin.strip()
-        if not nome:
-            st.warning("Il nome non può essere vuoto.")
-        elif nome == utente_selezionato:
-            st.info("Il nome è già questo.")
-        elif nome in dati_app["utenti"]:
-            st.warning("Esiste già un profilo con questo nome.")
-        else:
-            dati_app["utenti"] = {
-                (nome if k == utente_selezionato else k): v
-                for k, v in dati_app["utenti"].items()
-            }
-            salva_dati(dati_app)
-            st.session_state["profilo_da_selezionare"] = nome
-            st.rerun()
-
-    st.markdown("---")
-    st.markdown("**🗑️ Elimina profilo**")
-    if len(dati_app["utenti"]) <= 1:
-        st.info("Non puoi eliminare l'unico profilo presente.")
-    else:
-        st.warning(
-            f"Eliminando '{utente_selezionato}' si cancellano per sempre tutti i"
-            " suoi pasti, parametri vitali e target. Se serve, scarica prima il"
-            " PDF dalla pagina 📄 Esporta."
-        )
-        conf_nome = st.text_input(
-            f"Per confermare scrivi il nome del profilo: {utente_selezionato}",
-            key=f"conf_del_{utente_selezionato}",
-        )
-        if st.button(
-            "🗑️ Elimina definitivamente",
-            disabled=conf_nome.strip().lower() != utente_selezionato.lower(),
-        ):
-            rimasti = [u for u in dati_app["utenti"] if u != utente_selezionato]
-            del dati_app["utenti"][utente_selezionato]
-            salva_dati(dati_app)
-            st.session_state["profilo_da_selezionare"] = rimasti[0]
-            st.rerun()
-
-    st.markdown("---")
-    auto = st.toggle(
-        "🔄 Aggiornamento automatico ogni 30 s (solo nelle pagine Oggi e Medie)",
-        value=st.session_state.get("auto_ref", False),
-    )
-    st.session_state["auto_ref"] = auto
+    sesso_val = st.selectbox("Sesso", ["Donna", "
