@@ -111,7 +111,7 @@ DEFAULT_OBIETTIVI = {
     "potassio": 2500.0, "calcio": 1000.0, "magnesio": 300.0, "ferro": 10.0,
     "vit_c": 75.0, "vit_a": 700.0, "vit_b6": 1.2, "fosforo": 700.0,
     "zinco": 8.0, "manganese": 1.8, "silicio": 15.0, "boro": 3.0,
-    "vit_d": 15.0, "vit_b12": 2.4, "vit_k": 90.0,
+    "vit_d": 600.0, "vit_b12": 2.4, "vit_k": 90.0,
 }
 
 CAMPI_PRINCIPALI = [
@@ -133,7 +133,7 @@ CAMPI_OSSA = [
     ("sodio", "Sodio (mg)", 50.0),
 ]
 CAMPI_VITAMINE = [
-    ("vit_d", "Vit. D (mcg) — 1 mcg = 40 UI", 1.0),
+    ("vit_d", "Vit. D (UI)", 100.0),
     ("vit_k", "Vit. K (mcg)", 5.0),
     ("vit_b12", "Vit. B12 (mcg)", 0.1),
     ("vit_c", "Vit. C (mg)", 5.0),
@@ -162,7 +162,7 @@ CAMPI_INGREDIENTE = [
     ("boro", "Boro (mg)", 0.01),
     ("silicio", "Silicio (mg)", 0.1),
     ("sodio", "Sodio (mg)", 0.1),
-    ("vit_d", "Vit. D (mcg) — 1 mcg = 40 UI", 0.1),
+    ("vit_d", "Vit. D (UI)", 1.0),
     ("vit_k", "Vit. K (mcg)", 0.1),
     ("vit_b12", "Vit. B12 (mcg)", 0.01),
     ("vit_c", "Vit. C (mg)", 0.1),
@@ -944,7 +944,7 @@ elif pagina == "📊 Oggi":
                 st.write(f"- Boro: {n.get('boro', 0):.2f} mg")
                 st.write(f"- Silicio: {n.get('silicio', 0):.1f} mg")
                 st.write(f"- Sodio: {n.get('sodio', 0):.1f} mg")
-                st.write(f"- Vit. D: {n.get('vit_d', 0):.2f} mcg")
+                st.write(f"- Vit. D: {n.get('vit_d', 0):.0f} UI")
                 st.write(f"- Vit. K: {n.get('vit_k', 0):.1f} mcg")
                 st.write(f"- Vit. B12: {n.get('vit_b12', 0):.2f} mcg")
                 st.write(f"- Vit. C: {n.get('vit_c', 0):.1f} mg")
@@ -1162,7 +1162,7 @@ elif pagina == "📊 Oggi":
             mostra_confronto("Silicio", "mg", "silicio")
             mostra_confronto("Sodio", "mg", "sodio")
         with st.expander("🌞 Vitamine", expanded=True):
-            mostra_confronto("Vit. D", "mcg", "vit_d")
+            mostra_confronto("Vit. D", "UI", "vit_d")
             mostra_confronto("Vit. K", "mcg", "vit_k")
             mostra_confronto("Vit. B12", "mcg", "vit_b12")
             mostra_confronto("Vit. C", "mg", "vit_c")
