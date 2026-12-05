@@ -1383,14 +1383,41 @@ elif pagina == "💊 Farmaci":
             invia_f = st.form_submit_button("💾 Salva farmaco")
         if invia_f:
             nome = nome_f.strip()
+            nutr_nuovo = {k: v for k, v in valori_nutr_f.items() if v}
+            esistente = None
+            if nome:
+                esistente = next(
+                    (
+                        x for x in elenco
+                        if x["nome"].lower() == nome.lower()
+                        and x["momento"] == momento_f and not x.get("fine")
+                    ),
+                    None,
+                )
             if not nome:
                 st.warning("Inserisci il nome del farmaco.")
-            elif any(
-                x["nome"].lower() == nome.lower() and x["momento"] == momento_f
-                and not x.get("fine")
-                for x in elenco
-            ):
-                st.warning("Questo farmaco è già presente per quel momento.")
+            elif esistente is not None:
+                if nutr_nuovo:
+                    # già presente: aggiorno i suoi valori nutrizionali
+                    esistente["nutrienti"] = nutr_nuovo
+                    if dose_f.strip():
+                        esistente["dose"] = dose_f.strip()
+                    try:
+                        salva_dati(dati_app)
+                    except Exception as errore:
+                        st.error(f"Non sono riuscito a salvare: {errore}")
+                    else:
+                        st.session_state["msg_farm"] = (
+                            f"'{nome}' era già presente: ho aggiornato i valori"
+                            " nutrizionali."
+                        )
+                        st.rerun()
+                else:
+                    st.warning(
+                        "Questo farmaco è già presente per quel momento. Per"
+                        " aggiungere i valori nutrizionali compilali qui sopra e"
+                        " salva di nuovo, oppure usa «Modifica»."
+                    )
             else:
                 nuovo_f = {
                     "id": uuid.uuid4().hex[:10],
@@ -1399,13 +1426,17 @@ elif pagina == "💊 Farmaci":
                     "momento": momento_f,
                     "inizio": str(ora_italiana().date()),
                 }
-                nutr_nuovo = {k: v for k, v in valori_nutr_f.items() if v}
                 if nutr_nuovo:
                     nuovo_f["nutrienti"] = nutr_nuovo
                 elenco.append(nuovo_f)
-                salva_dati(dati_app)
-                st.session_state["msg_farm"] = f"Farmaco '{nome}' aggiunto ({momento_f})."
-                st.rerun()
+                try:
+                    salva_dati(dati_app)
+                except Exception as errore:
+                    elenco.remove(nuovo_f)
+                    st.error(f"Non sono riuscito a salvare: {errore}")
+                else:
+                    st.session_state["msg_farm"] = f"Farmaco '{nome}' aggiunto ({momento_f})."
+                    st.rerun()
 
     with st.expander("✏️ Modifica, sospendi o elimina un farmaco"):
         n_f = st.session_state.get("farm_sel_n", 0)
@@ -1460,10 +1491,14 @@ elif pagina == "💊 Farmaci":
                         f["nutrienti"] = nutr_mod
                     else:
                         f.pop("nutrienti", None)
-                    salva_dati(dati_app)
-                    st.session_state["msg_farm"] = f"Farmaco '{nome}' aggiornato."
-                    st.session_state["farm_sel_n"] = n_f + 1
-                    st.rerun()
+                    try:
+                        salva_dati(dati_app)
+                    except Exception as errore:
+                        st.error(f"Non sono riuscito a salvare: {errore}")
+                    else:
+                        st.session_state["msg_farm"] = f"Farmaco '{nome}' aggiornato."
+                        st.session_state["farm_sel_n"] = n_f + 1
+                        st.rerun()
 
             st.markdown("**⏹️ Sospendi (ha smesso di prenderlo)**")
             if f.get("fine"):
